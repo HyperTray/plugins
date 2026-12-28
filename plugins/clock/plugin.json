@@ -1,0 +1,21 @@
+{
+  "id": "clock",
+  "name": "World clock",
+  "description": "Show local time in another time zone, including daylight saving changes. Works offline.",
+  "version": "1.0.0",
+  "interval": 30,
+  "entry": "status.sh",
+  "actions": {},
+  "parameters": [
+    {
+      "key": "HT_ZONE",
+      "label": "Time zone",
+      "value": "UTC"
+    },
+    {
+      "key": "HT_LABEL",
+      "label": "Label (1–4 letters or digits)",
+      "value": "UTC"
+    }
+  ]
+}

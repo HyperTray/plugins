@@ -1,0 +1,23 @@
+{
+  "id": "shortcut",
+  "name": "Run a shortcut",
+  "description": "Run a named Apple shortcut on click. Review its permissions and effects first. Requires jq and a shortcut that finishes in five seconds.",
+  "version": "1.0.0",
+  "interval": 300,
+  "entry": "status.sh",
+  "actions": {
+    "run": "run.sh"
+  },
+  "parameters": [
+    {
+      "key": "HT_SHORTCUT",
+      "label": "Shortcut name",
+      "value": "Open Calendar"
+    },
+    {
+      "key": "HT_LABEL",
+      "label": "Menu bar label",
+      "value": "Calendar"
+    }
+  ]
+}

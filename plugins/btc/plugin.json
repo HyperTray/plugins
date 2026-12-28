@@ -1,0 +1,10 @@
+{
+  "id": "btc",
+  "name": "Bitcoin price",
+  "description": "Show the BTC/USD spot price from Coinbase. Requires jq.",
+  "version": "1.0.0",
+  "interval": 60,
+  "entry": "status.sh",
+  "actions": {},
+  "parameters": []
+}

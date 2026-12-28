@@ -1,0 +1,10 @@
+{
+  "id": "reviews",
+  "name": "GitHub review requests",
+  "description": "Count open pull requests awaiting your review on GitHub, up to 100. Requires GitHub CLI and gh auth login.",
+  "version": "1.0.0",
+  "interval": 300,
+  "entry": "status.sh",
+  "actions": {},
+  "parameters": []
+}

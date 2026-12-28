@@ -1,0 +1,10 @@
+{
+  "id": "week",
+  "name": "ISO week number",
+  "description": "Show the ISO week and week-year from the Mac clock. Works offline.",
+  "version": "1.0.0",
+  "interval": 300,
+  "entry": "status.sh",
+  "actions": {},
+  "parameters": []
+}

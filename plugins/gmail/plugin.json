@@ -1,0 +1,10 @@
+{
+  "id": "gmail",
+  "name": "Unread Gmail",
+  "description": "Read the Inbox label’s unread message count from Gmail. Requires jq and Google Workspace CLI (gws) with Gmail read access.",
+  "version": "1.0.0",
+  "interval": 120,
+  "entry": "status.sh",
+  "actions": {},
+  "parameters": []
+}

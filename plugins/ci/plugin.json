@@ -1,12 +1,13 @@
 {
   "id": "ci",
   "name": "GitHub Actions",
-  "description": "List recent runs and open the last failure. Requires gh and gh auth login.",
-  "version": "1.0.0",
+  "description": "List recent runs, open the last failure or copy the latest run URL to the clipboard. Requires gh and gh auth login.",
+  "version": "1.1.0",
   "interval": 300,
   "entry": "ci.sh",
   "actions": {
-    "failed": "open-failure.sh"
+    "failed": "open-failure.sh",
+    "copy": "copy.sh"
   },
   "parameters": [
     {

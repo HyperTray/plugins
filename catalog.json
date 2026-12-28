@@ -2,14 +2,28 @@
   "schema": 1,
   "plugins": [
     {
+      "id": "btc",
+      "name": "Bitcoin price",
+      "description": "Show the BTC/USD spot price from Coinbase. Requires jq.",
+      "version": "1.0.0",
+      "interval": 60,
+      "entry": "status.sh",
+      "actions": {},
+      "parameters": [],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -euo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport LC_ALL=C\nprice=$(curl -fsS --max-time 4 https://api.coinbase.com/v2/prices/BTC-USD/spot |\n  jq -er '.data.amount | tonumber | . / 1000')\nprintf '{\"text\":\"$%.1fk\",\"icon\":\"bitcoin\"}\\n' \"$price\"\n"
+      }
+    },
+    {
       "id": "ci",
       "name": "GitHub Actions",
-      "description": "List recent runs and open the last failure. Requires gh and gh auth login.",
-      "version": "1.0.0",
+      "description": "List recent runs, open the last failure or copy the latest run URL to the clipboard. Requires gh and gh auth login.",
+      "version": "1.1.0",
       "interval": 300,
       "entry": "ci.sh",
       "actions": {
-        "failed": "open-failure.sh"
+        "failed": "open-failure.sh",
+        "copy": "copy.sh"
       },
       "parameters": [
         {
@@ -24,8 +38,33 @@
         }
       ],
       "files": {
-        "ci.sh": "#!/bin/bash\nset -eo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}\"\nexport GH_PROMPT_DISABLED=1\nrepo=\"$HT_REPO\"\nworkflow=\"$HT_WORKFLOW\"\n\nif [[ ${1:-} == open-failure ]]; then\n    url=$(gh run list -R \"$repo\" -w \"$workflow\" --status failure --limit 1 \\\n        --json url --jq '.[0].url // empty')\n    if [[ -z \"$url\" ]]; then\n        printf 'status: No failed runs found\\n'\n        exit 0\n    fi\n    /usr/bin/open \"$url\"\n    printf 'status: Opened failed run\\n'\n    exit 0\nfi\n\ngh run list -R \"$repo\" -w \"$workflow\" --limit 4 \\\n    --json number,headBranch,status,conclusion,createdAt \\\n    --jq '\n    def runstate:\n        if .status == \"in_progress\" then \"Running\"\n        elif .status != \"completed\" then .status\n        elif .conclusion == \"success\" then \"Passed\"\n        elif .conclusion == \"failure\" then \"Failed\"\n        else .conclusion end;\n    {\n        text: (if length > 0 then (.[0] | runstate) else \"No runs\" end),\n        icon: \"git-pull-request\",\n        menu: {\n            text: \"Recent workflow runs\",\n            items: map({\n                title: (\"#\" + (.number | tostring) + \" · \" + runstate),\n                detail: .headBranch,\n                timestamp: .createdAt\n            }),\n            actions: [{id:\"failed\", title:\"Open latest failed run\"}]\n        }\n    }'\n",
-        "open-failure.sh": "#!/bin/bash\nset -eu\nfolder=$(cd \"$(dirname \"$0\")\" && pwd)\nexec /bin/bash \"$folder/ci.sh\" open-failure\n"
+        "ci.sh": "#!/bin/bash\nset -eo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}\"\nexport GH_PROMPT_DISABLED=1\nrepo=\"$HT_REPO\"\nworkflow=\"$HT_WORKFLOW\"\n\nif [[ ${1:-} == open-failure ]]; then\n    url=$(gh run list -R \"$repo\" -w \"$workflow\" --status failure --limit 1 \\\n        --json url --jq '.[0].url // empty')\n    if [[ -z \"$url\" ]]; then\n        printf 'status: No failed runs found\\n'\n        exit 0\n    fi\n    /usr/bin/open \"$url\"\n    printf 'status: Opened failed run\\n'\n    exit 0\nfi\n\ngh run list -R \"$repo\" -w \"$workflow\" --limit 4 \\\n    --json number,headBranch,status,conclusion,createdAt \\\n    --jq '\n    def runstate:\n        if .status == \"in_progress\" then \"Running\"\n        elif .status != \"completed\" then .status\n        elif .conclusion == \"success\" then \"Passed\"\n        elif .conclusion == \"failure\" then \"Failed\"\n        else .conclusion end;\n    {\n        text: (if length > 0 then (.[0] | runstate) else \"No runs\" end),\n        icon: \"git-pull-request\",\n        menu: {\n            text: \"Recent workflow runs\",\n            items: map({\n                title: (\"#\" + (.number | tostring) + \" · \" + runstate),\n                detail: .headBranch,\n                timestamp: .createdAt\n            }),\n            actions: [\n                {id:\"failed\", title:\"Open latest failed run\"},\n                {id:\"copy\", title:\"Copy latest run link\"}\n            ]\n        }\n    }'\n",
+        "open-failure.sh": "#!/bin/bash\nset -eu\nfolder=$(cd \"$(dirname \"$0\")\" && pwd)\nexec /bin/bash \"$folder/ci.sh\" open-failure\n",
+        "copy.sh": "#!/bin/bash\nset -eo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}\"\nexport GH_PROMPT_DISABLED=1\nurl=$(gh run list -R \"$HT_REPO\" -w \"$HT_WORKFLOW\" --limit 1 --json url --jq '.[0].url // empty')\nif [[ -z \"$url\" ]]; then\n    echo 'status: No runs found'\n    exit 0\nfi\nprintf '%s' \"$url\" | /usr/bin/pbcopy\necho 'status: Link copied to clipboard'\n"
+      }
+    },
+    {
+      "id": "clock",
+      "name": "World clock",
+      "description": "Show local time in another time zone, including daylight saving changes. Works offline.",
+      "version": "1.0.0",
+      "interval": 30,
+      "entry": "status.sh",
+      "actions": {},
+      "parameters": [
+        {
+          "key": "HT_ZONE",
+          "label": "Time zone",
+          "value": "UTC"
+        },
+        {
+          "key": "HT_LABEL",
+          "label": "Label (1–4 letters or digits)",
+          "value": "UTC"
+        }
+      ],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -euo pipefail\nzone=$HT_ZONE\n[[ \"$zone\" =~ ^[A-Za-z0-9_+/-]+$ && -f \"/usr/share/zoneinfo/$zone\" ]] || { echo 'Choose a time zone such as Europe/Madrid.' >&2; exit 1; }\n[[ \"$HT_LABEL\" =~ ^[A-Za-z0-9]{1,4}$ ]] || { echo 'Use 1–4 letters or digits.' >&2; exit 1; }\nTZ=\"$zone\" LC_ALL=C /bin/date '+{\"icon\":\"clock\",\"text\":\"%H:%M '\"$HT_LABEL\"'\",\"menu\":{\"text\":\"'\"$zone\"' · %A, %d %b %Y at %H:%M %Z\"}}'\n"
       }
     },
     {
@@ -95,6 +134,19 @@
       }
     },
     {
+      "id": "gmail",
+      "name": "Unread Gmail",
+      "description": "Read the Inbox label’s unread message count from Gmail. Requires jq and Google Workspace CLI (gws) with Gmail read access.",
+      "version": "1.0.0",
+      "interval": 120,
+      "entry": "status.sh",
+      "actions": {},
+      "parameters": [],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -euo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\ngws gmail users labels get --params '{\"userId\":\"me\",\"id\":\"INBOX\"}' |\n  jq -ce '{text:(.messagesUnread | numbers | tostring),icon:\"mail-plus\"}'\n"
+      }
+    },
+    {
       "id": "history",
       "name": "Disk history",
       "description": "Keep the five latest free-space samples on this Mac.",
@@ -146,6 +198,70 @@
       }
     },
     {
+      "id": "reviews",
+      "name": "GitHub review requests",
+      "description": "Count open pull requests awaiting your review on GitHub, up to 100. Requires GitHub CLI and gh auth login.",
+      "version": "1.0.0",
+      "interval": 300,
+      "entry": "status.sh",
+      "actions": {},
+      "parameters": [],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -euo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GH_PROMPT_DISABLED=1\ngh search prs --review-requested=@me --state=open --limit 100 --json number \\\n  --jq '{text:(if length == 100 then \"100+\" else length|tostring end),icon:\"git-pull-request\"}'\n"
+      }
+    },
+    {
+      "id": "shortcut",
+      "name": "Run a shortcut",
+      "description": "Run a named Apple shortcut on click. Review its permissions and effects first. Requires jq and a shortcut that finishes in five seconds.",
+      "version": "1.0.0",
+      "interval": 300,
+      "entry": "status.sh",
+      "actions": {
+        "run": "run.sh"
+      },
+      "parameters": [
+        {
+          "key": "HT_SHORTCUT",
+          "label": "Shortcut name",
+          "value": "Open Calendar"
+        },
+        {
+          "key": "HT_LABEL",
+          "label": "Menu bar label",
+          "value": "Calendar"
+        }
+      ],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -euo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\njq -cn --arg name \"$HT_SHORTCUT\" --arg label \"$HT_LABEL\" \\\n  '{icon:\"calendar\",text:$label,menu:{text:\"Apple Shortcuts\",actions:[{id:\"run\",title:$name}]}}'\n",
+        "run.sh": "#!/bin/bash\nset -euo pipefail\n[[ \"$HT_SHORTCUT\" != -* ]] || { echo 'Rename the shortcut without a leading dash.' >&2; exit 1; }\n/usr/bin/shortcuts run \"$HT_SHORTCUT\" </dev/null >/dev/null\necho 'status: Shortcut finished'\n"
+      }
+    },
+    {
+      "id": "usage",
+      "name": "Claude Code and Codex usage",
+      "description": "Estimate today’s cost from local logs or compare active Claude block tokens with a personal target. Requires jq and ccusage or ccusage-codex. These tools may fetch model pricing.",
+      "version": "1.0.0",
+      "interval": 300,
+      "entry": "status.sh",
+      "actions": {},
+      "parameters": [
+        {
+          "key": "HT_MODE",
+          "label": "Mode (claude, codex or tokens)",
+          "value": "claude"
+        },
+        {
+          "key": "HT_TARGET",
+          "label": "Personal token target for tokens mode",
+          "value": "19000000"
+        }
+      ],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -euo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport LC_ALL=C\ncase \"$HT_MODE\" in\n  claude) cli=ccusage; icon=coins ;;\n  codex) cli=ccusage-codex; icon=brain ;;\n  tokens)\n    [[ \"$HT_TARGET\" =~ ^[1-9][0-9]{0,14}$ ]] || { echo 'Enter a positive token target.' >&2; exit 1; }\n    ccusage blocks --active --json | jq -ce --argjson target \"$HT_TARGET\" '\n      if .blocks == [] then {text:\"Idle\",icon:\"percent\"}\n      else ((.blocks[0].totalTokens | numbers) / $target * 100) as $p |\n        {text:(($p|round|tostring)+\"%\"), icon:\"percent\",\n         icon_color:(if $p >= 90 then \"#ef4444\" elif $p >= 70 then \"#f59e0b\" else \"#22c55e\" end)}\n      end'\n    exit ;;\n  *) echo 'Choose claude, codex or tokens.' >&2; exit 1 ;;\nesac\ntoday=$(/bin/date +%Y-%m-%d)\ncost=$(\"$cli\" daily --json | jq -er --arg day \"$today\" '\n    .daily | arrays | map(select(.date == $day)) |\n    if length == 0 then 0 else .[0].totalCost | numbers end')\nprintf '{\"text\":\"$%.2f\",\"icon\":\"%s\"}\\n' \"$cost\" \"$icon\"\n"
+      }
+    },
+    {
       "id": "vpn",
       "name": "VPN status",
       "description": "Check a macOS VPN service. Find its UUID with scutil --nc list.",
@@ -162,6 +278,38 @@
       ],
       "files": {
         "vpn-state.sh": "#!/bin/bash\n# Paste this service's UUID from scutil --nc list between the quotes.\nservice=\"$HT_SERVICE\"\nvalue=$(LC_ALL=C /usr/sbin/scutil --nc status \"$service\" 2>/dev/null | /usr/bin/awk 'NR == 1 {print}')\ncase \"$value\" in\n    Connected) label='VPN on'; detail='The selected profile is connected.' ;;\n    Disconnected) label='VPN off'; detail='The selected profile is disconnected.' ;;\n    Connecting) label='Joining'; detail='macOS is establishing the connection.' ;;\n    Disconnecting) label='Leaving'; detail='macOS is closing the connection.' ;;\n    *) label='VPN ?'; value='Unavailable'; detail='Check the service ID against scutil --nc list.' ;;\nesac\nprintf '{\"icon\":\"shield\",\"text\":\"%s\",\"menu\":{\"text\":\"Selected VPN profile\",\"items\":[{\"title\":\"%s\",\"detail\":\"%s\",\"icon\":\"shield\"}]}}\\n' \"$label\" \"$value\" \"$detail\"\n"
+      }
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "description": "Send a city name to wttr.in for current temperature in Celsius and conditions. Requires jq.",
+      "version": "1.0.0",
+      "interval": 600,
+      "entry": "status.sh",
+      "actions": {},
+      "parameters": [
+        {
+          "key": "HT_CITY",
+          "label": "City",
+          "value": "Barcelona"
+        }
+      ],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -euo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\ncity=$(jq -rn --arg name \"$HT_CITY\" '$name|@uri')\ncurl -fsS --max-time 4 \"https://wttr.in/$city?format=j1\" | jq -ce '\n  .current_condition[0] | .temp_C as $t | .weatherDesc[0].value as $sky |\n  select(($t|tonumber) != null) |\n  {text:($t+\"°C\"), menu:{text:$sky},\n   icon:(if ($sky|test(\"sunny|clear\";\"i\")) then \"sun\"\n         elif ($sky|test(\"rain\";\"i\")) then \"cloud-rain\"\n         elif ($sky|test(\"snow\";\"i\")) then \"snowflake\" else \"cloud\" end)}'\n"
+      }
+    },
+    {
+      "id": "week",
+      "name": "ISO week number",
+      "description": "Show the ISO week and week-year from the Mac clock. Works offline.",
+      "version": "1.0.0",
+      "interval": 300,
+      "entry": "status.sh",
+      "actions": {},
+      "parameters": [],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -euo pipefail\n/bin/date '+{\"icon\":\"calendar\",\"text\":\"W%V\",\"menu\":{\"text\":\"ISO week %G-W%V\"}}'\n"
       }
     }
   ]

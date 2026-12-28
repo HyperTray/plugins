@@ -36,6 +36,9 @@ gh run list -R "$repo" -w "$workflow" --limit 4 \
                 detail: .headBranch,
                 timestamp: .createdAt
             }),
-            actions: [{id:"failed", title:"Open latest failed run"}]
+            actions: [
+                {id:"failed", title:"Open latest failed run"},
+                {id:"copy", title:"Copy latest run link"}
+            ]
         }
     }'

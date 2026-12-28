@@ -1,0 +1,21 @@
+{
+  "id": "usage",
+  "name": "Claude Code and Codex usage",
+  "description": "Estimate today’s cost from local logs or compare active Claude block tokens with a personal target. Requires jq and ccusage or ccusage-codex. These tools may fetch model pricing.",
+  "version": "1.0.0",
+  "interval": 300,
+  "entry": "status.sh",
+  "actions": {},
+  "parameters": [
+    {
+      "key": "HT_MODE",
+      "label": "Mode (claude, codex or tokens)",
+      "value": "claude"
+    },
+    {
+      "key": "HT_TARGET",
+      "label": "Personal token target for tokens mode",
+      "value": "19000000"
+    }
+  ]
+}

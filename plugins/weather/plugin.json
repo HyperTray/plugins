@@ -1,0 +1,16 @@
+{
+  "id": "weather",
+  "name": "Weather",
+  "description": "Send a city name to wttr.in for current temperature in Celsius and conditions. Requires jq.",
+  "version": "1.0.0",
+  "interval": 600,
+  "entry": "status.sh",
+  "actions": {},
+  "parameters": [
+    {
+      "key": "HT_CITY",
+      "label": "City",
+      "value": "Barcelona"
+    }
+  ]
+}
