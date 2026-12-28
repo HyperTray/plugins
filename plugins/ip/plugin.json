@@ -1,0 +1,12 @@
+{
+  "id": "ip",
+  "name": "Local IP",
+  "description": "Show the active IPv4 address and copy it to the clipboard on request.",
+  "version": "1.0.0",
+  "interval": 60,
+  "entry": "local-ip.sh",
+  "actions": {
+    "copy": "copy-ip.sh"
+  },
+  "parameters": []
+}

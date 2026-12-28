@@ -1,0 +1,16 @@
+{
+  "id": "git",
+  "name": "Git commits",
+  "description": "Show recent commits in a local checkout. Requires Git.",
+  "version": "1.0.0",
+  "interval": 60,
+  "entry": "commits.sh",
+  "actions": {},
+  "parameters": [
+    {
+      "key": "HT_FOLDER",
+      "label": "Absolute repository path",
+      "value": ""
+    }
+  ]
+}

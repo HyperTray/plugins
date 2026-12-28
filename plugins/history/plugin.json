@@ -1,0 +1,10 @@
+{
+  "id": "history",
+  "name": "Disk history",
+  "description": "Keep the five latest free-space samples on this Mac.",
+  "version": "1.0.0",
+  "interval": 300,
+  "entry": "disk-history.sh",
+  "actions": {},
+  "parameters": []
+}

@@ -1,0 +1,10 @@
+{
+  "id": "disk",
+  "name": "Free disk space",
+  "description": "Show available space on your home volume.",
+  "version": "1.0.0",
+  "interval": 60,
+  "entry": "free-space.sh",
+  "actions": {},
+  "parameters": []
+}

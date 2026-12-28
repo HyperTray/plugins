@@ -1,0 +1,13 @@
+{
+  "id": "focus",
+  "name": "Focus timer",
+  "description": "Start or cancel a 25-minute session. Speaks and sends a notification when time is up.",
+  "version": "1.0.0",
+  "interval": 30,
+  "entry": "status.sh",
+  "actions": {
+    "start": "start.sh",
+    "cancel": "cancel.sh"
+  },
+  "parameters": []
+}

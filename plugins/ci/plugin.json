@@ -1,0 +1,23 @@
+{
+  "id": "ci",
+  "name": "GitHub Actions",
+  "description": "List recent runs and open the last failure. Requires gh and gh auth login.",
+  "version": "1.0.0",
+  "interval": 300,
+  "entry": "ci.sh",
+  "actions": {
+    "failed": "open-failure.sh"
+  },
+  "parameters": [
+    {
+      "key": "HT_REPO",
+      "label": "Owner/repository",
+      "value": "HyperTray/hypertray"
+    },
+    {
+      "key": "HT_WORKFLOW",
+      "label": "Workflow filename",
+      "value": "build.yml"
+    }
+  ]
+}

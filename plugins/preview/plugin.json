@@ -1,0 +1,18 @@
+{
+  "id": "preview",
+  "name": "Web preview",
+  "description": "Check HTTP status and open your preview in a browser. Requires Perl.",
+  "version": "1.0.0",
+  "interval": 60,
+  "entry": "server.sh",
+  "actions": {
+    "preview": "open-preview.sh"
+  },
+  "parameters": [
+    {
+      "key": "HT_URL",
+      "label": "Preview URL",
+      "value": "http://127.0.0.1:5173/"
+    }
+  ]
+}

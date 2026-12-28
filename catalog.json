@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "plugins": [
+    {
+      "id": "ci",
+      "name": "GitHub Actions",
+      "description": "List recent runs and open the last failure. Requires gh and gh auth login.",
+      "version": "1.0.0",
+      "interval": 300,
+      "entry": "ci.sh",
+      "actions": {
+        "failed": "open-failure.sh"
+      },
+      "parameters": [
+        {
+          "key": "HT_REPO",
+          "label": "Owner/repository",
+          "value": "HyperTray/hypertray"
+        },
+        {
+          "key": "HT_WORKFLOW",
+          "label": "Workflow filename",
+          "value": "build.yml"
+        }
+      ],
+      "files": {
+        "ci.sh": "#!/bin/bash\nset -eo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}\"\nexport GH_PROMPT_DISABLED=1\nrepo=\"$HT_REPO\"\nworkflow=\"$HT_WORKFLOW\"\n\nif [[ ${1:-} == open-failure ]]; then\n    url=$(gh run list -R \"$repo\" -w \"$workflow\" --status failure --limit 1 \\\n        --json url --jq '.[0].url // empty')\n    if [[ -z \"$url\" ]]; then\n        printf 'status: No failed runs found\\n'\n        exit 0\n    fi\n    /usr/bin/open \"$url\"\n    printf 'status: Opened failed run\\n'\n    exit 0\nfi\n\ngh run list -R \"$repo\" -w \"$workflow\" --limit 4 \\\n    --json number,headBranch,status,conclusion,createdAt \\\n    --jq '\n    def runstate:\n        if .status == \"in_progress\" then \"Running\"\n        elif .status != \"completed\" then .status\n        elif .conclusion == \"success\" then \"Passed\"\n        elif .conclusion == \"failure\" then \"Failed\"\n        else .conclusion end;\n    {\n        text: (if length > 0 then (.[0] | runstate) else \"No runs\" end),\n        icon: \"git-pull-request\",\n        menu: {\n            text: \"Recent workflow runs\",\n            items: map({\n                title: (\"#\" + (.number | tostring) + \" · \" + runstate),\n                detail: .headBranch,\n                timestamp: .createdAt\n            }),\n            actions: [{id:\"failed\", title:\"Open latest failed run\"}]\n        }\n    }'\n",
+        "open-failure.sh": "#!/bin/bash\nset -eu\nfolder=$(cd \"$(dirname \"$0\")\" && pwd)\nexec /bin/bash \"$folder/ci.sh\" open-failure\n"
+      }
+    },
+    {
+      "id": "cpu",
+      "name": "CPU activity",
+      "description": "List busy processes and open Activity Monitor. Requires Perl.",
+      "version": "1.0.0",
+      "interval": 30,
+      "entry": "top-processes.sh",
+      "actions": {
+        "activity": "open-activity.sh"
+      },
+      "parameters": [],
+      "files": {
+        "top-processes.sh": "#!/bin/bash\nset -eo pipefail\nexport LC_ALL=C\n\n# The first report establishes a baseline. The second covers the sampling interval.\n/usr/bin/top -F -R -l 2 -s 1 -n 5 -o cpu -stats pid,cpu,command |\n/usr/bin/perl -MJSON::PP -MEncode=decode -e '\n    use strict;\n    use warnings;\n    my ($reports, $busy, @processes);\n    while (<STDIN>) {\n        ++$reports if /^Processes:/;\n        next unless ($reports // 0) == 2;\n        if (/^CPU usage:.*?([\\d.]+)% idle/) {\n            $busy = sprintf(\"%.0f%%\", 100 - $1);\n        } elsif (/^\\s*(\\d+)\\s+([\\d.]+)\\s+(.+?)\\s*$/) {\n            push @processes, [$1, $2, $3];\n        }\n    }\n    die \"Could not read the CPU sample\\n\" unless defined $busy && @processes;\n\n    # top shortens long names. ps can supply the full executable name for each PID.\n    my %names;\n    if (open my $ps, \"-|\", \"/bin/ps\", \"-Ac\", \"-o\", \"pid=,comm=\") {\n        while (<$ps>) {\n            $names{$1} = $2 if /^\\s*(\\d+)\\s+(.+?)\\s*$/;\n        }\n        close $ps;\n    }\n    my @items;\n    for my $process (@processes) {\n        my ($pid, $cpu, $short_name) = @$process;\n        my $name = decode(\"UTF-8\", $names{$pid} // $short_name);\n        push @items, { title => \"$cpu%  $name\", detail => \"PID $pid\" };\n    }\n    print encode_json({\n        icon => \"cpu\", text => $busy,\n        menu => {\n            text => \"$busy of total CPU in use\",\n            items => \\@items,\n            actions => [{ id => \"activity\", title => \"Open Activity Monitor\" }]\n        }\n    });\n'\n",
+        "open-activity.sh": "#!/bin/bash\n/usr/bin/open -b com.apple.ActivityMonitor\n"
+      }
+    },
+    {
+      "id": "disk",
+      "name": "Free disk space",
+      "description": "Show available space on your home volume.",
+      "version": "1.0.0",
+      "interval": 60,
+      "entry": "free-space.sh",
+      "actions": {},
+      "parameters": [],
+      "files": {
+        "free-space.sh": "#!/bin/bash\nset -o pipefail\nexport LC_ALL=C\n\n/bin/df -Pk \"$HOME\" | /usr/bin/awk 'NR == 2 {\n    gib = $4 / 1048576\n    label = gib < 1024 ? sprintf(\"%.1f GiB\", gib) : sprintf(\"%.1f TiB\", gib / 1024)\n    printf \"{\\\"icon\\\":\\\"hard-drive\\\",\\\"text\\\":\\\"%s\\\"}\\n\", label\n}'\n"
+      }
+    },
+    {
+      "id": "focus",
+      "name": "Focus timer",
+      "description": "Start or cancel a 25-minute session. Speaks and sends a notification when time is up.",
+      "version": "1.0.0",
+      "interval": 30,
+      "entry": "status.sh",
+      "actions": {
+        "start": "start.sh",
+        "cancel": "cancel.sh"
+      },
+      "parameters": [],
+      "files": {
+        "status.sh": "#!/bin/bash\nset -eu\ndir=\"$(dirname \"$0\")/session\"\nfile=\"$dir/end\"\nend=0\nif [[ -f \"$file\" ]]; then\n    read -r end < \"$file\" || end=0\nfi\n[[ \"$end\" =~ ^([1-9][0-9]{0,10}|0)$ ]] || end=0\nnow=$(/bin/date +%s)\nif (( end > now )); then\n    minutes=$(( (end - now + 59) / 60 ))\n    finish=$(/bin/date -r \"$end\" '+%H:%M')\n    printf '{\"icon\":\"timer\",\"text\":\"%dm\",\"menu\":{\"text\":\"Focus session ends at %s\",\"actions\":[{\"id\":\"cancel\",\"title\":\"Cancel session\"}]}}\\n' \"$minutes\" \"$finish\"\nelse\n    label=\"Focus\"\n    summary=\"Ready for a 25-minute session.\"\n    if (( end > 0 )); then\n        label=\"Done\"\n        summary=\"Your 25 minutes are up.\"\n        # Only the check that removes this session's marker gets to announce it.\n        if /bin/rm \"$dir/pending-$end\" 2>/dev/null; then\n            /usr/bin/say 'Time for a break.' </dev/null >/dev/null 2>&1 &\n            /usr/bin/osascript -e 'display notification \"Your 25 minutes are up.\" with title \"Focus timer\"' </dev/null >/dev/null 2>&1 &\n        fi\n    fi\n    printf '{\"icon\":\"timer\",\"text\":\"%s\",\"menu\":{\"text\":\"%s\",\"actions\":[{\"id\":\"start\",\"title\":\"Start 25 minutes\"}]}}\\n' \"$label\" \"$summary\"\nfi\n",
+        "start.sh": "#!/bin/bash\nset -eu\numask 077\ndir=\"$(dirname \"$0\")/session\"\nmkdir -p \"$dir\"\nnow=$(/bin/date +%s)\nif [[ -f \"$dir/end\" ]] && read -r previous < \"$dir/end\"; then\n    if [[ \"$previous\" =~ ^[1-9][0-9]{0,10}$ ]] && (( previous > now )); then\n        echo 'status: Timer already running'\n        exit 0\n    fi\nfi\ndeadline=$((now + 25 * 60))\ntemp=$(/usr/bin/mktemp \"$dir/end.XXXXXX\")\ntrap 'rm -f \"$temp\"' EXIT\nprintf '%s\\n' \"$deadline\" > \"$temp\"\n# Arm this deadline before making it visible to the monitor.\n/bin/rm -f \"$dir\"/pending-*\n: > \"$dir/pending-$deadline\"\n/bin/mv -f \"$temp\" \"$dir/end\"\necho 'status: Started 25 minutes'\n",
+        "cancel.sh": "#!/bin/bash\nset -eu\ndir=\"$(dirname \"$0\")/session\"\n/bin/rm -f \"$dir\"/pending-* \"$dir/end\"\necho 'status: Timer cleared'\n"
+      }
+    },
+    {
+      "id": "git",
+      "name": "Git commits",
+      "description": "Show recent commits in a local checkout. Requires Git.",
+      "version": "1.0.0",
+      "interval": 60,
+      "entry": "commits.sh",
+      "actions": {},
+      "parameters": [
+        {
+          "key": "HT_FOLDER",
+          "label": "Absolute repository path",
+          "value": ""
+        }
+      ],
+      "files": {
+        "commits.sh": "#!/bin/bash\nset -eu\nrepo=\"$HT_FOLDER\"\n\ngit_at() { /usr/bin/git -C \"$repo\" \"$@\"; }\nin_history() {\n    local status\n    git_at merge-base --is-ancestor \"$1\" \"$2\" && return 0\n    status=$?\n    if [[ $status != 1 ]]; then exit \"$status\"; fi\n    return 1\n}\n\nif ! git_at rev-parse --show-toplevel >/dev/null 2>&1; then\n    echo 'Set repo in commits.sh to the path of a Git checkout.' >&2\n    exit 1\nfi\n\nhead=$(git_at rev-parse --verify -q HEAD) || {\n    echo '{\"icon\":\"git-commit-horizontal\",\"text\":\"No commits\",\"menu\":{\"text\":\"This checkout has no commits yet.\"}}'\n    exit 0\n}\nshort_head=$(git_at rev-parse --short=7 \"$head\")\nbranch_ref=$(git_at symbolic-ref --quiet HEAD || true)\nbranch=${branch_ref#refs/heads/}\ntips=(\"$head\")\nsummary=\"Detached HEAD at $short_head\"\nupstream_hash=''\nupstream_name=''\nupstream_only='Upstream only'\nif [[ -n \"$branch\" ]]; then\n    summary=\"HEAD → $branch · $short_head\"\n    upstream_ref=$(git_at for-each-ref --format='%(upstream)' \"$branch_ref\")\n    if [[ -z \"$upstream_ref\" ]]; then\n        summary+=$'\\nNo upstream configured'\n    elif upstream_hash=$(git_at rev-parse --verify -q \"$upstream_ref^{commit}\"); then\n        tips+=(\"$upstream_hash\")\n        upstream_name=${upstream_ref#refs/heads/}\n        if [[ \"$upstream_ref\" == refs/remotes/* ]]; then\n            upstream_name=${upstream_ref#refs/remotes/}\n            upstream_only='Remote only'\n        fi\n        summary+=$'\\n'\"Upstream → $upstream_name · $(git_at rev-parse --short=7 \"$upstream_hash\")\"\n    else\n        summary+=$'\\nConfigured upstream unavailable'\n    fi\nfi\n\nshallow=$(git_at rev-parse --is-shallow-repository)\nif [[ \"$shallow\" == true && -n \"$upstream_hash\" ]]; then\n    summary+=$'\\nShallow history: membership labels hidden'\nfi\n\nhistory=$(git_at log --date-order -n 8 --no-show-signature --abbrev=7 --format='%H%x09%h%x09%s' \"${tips[@]}\" --)\nrows=()\nwhile IFS=$'\\t' read -r hash short subject; do\n    detail=$short\n    if [[ -n \"$upstream_hash\" && \"$shallow\" == false ]]; then\n        if ! in_history \"$hash\" \"$head\"; then\n            detail+=\" · $upstream_only\"\n        elif in_history \"$hash\" \"$upstream_hash\"; then\n            detail+=' · Both branches'\n        else\n            detail+=' · Local only'\n        fi\n    fi\n    if [[ \"$hash\" == \"$head\" ]]; then detail+=' · HEAD'; fi\n    if [[ \"$hash\" == \"$upstream_hash\" ]]; then detail+=\" · $upstream_name\"; fi\n    rows+=(\"${subject:0:100}\" \"$detail\")\ndone <<< \"$history\"\n\n/usr/bin/perl -MJSON::PP -MEncode=decode -e '\n    my ($short, $summary, @rows) = map { decode(\"UTF-8\", $_) } @ARGV;\n    my @items;\n    while (@rows) {\n        my ($subject, $detail) = splice @rows, 0, 2;\n        push @items, { title => $subject || \"(no subject)\", detail => $detail };\n    }\n    print encode_json({icon => \"git-commit-horizontal\", text => $short,\n                       menu => {text => $summary, items => \\@items}});\n' -- \"$short_head\" \"$summary\" \"${rows[@]}\"\n"
+      }
+    },
+    {
+      "id": "history",
+      "name": "Disk history",
+      "description": "Keep the five latest free-space samples on this Mac.",
+      "version": "1.0.0",
+      "interval": 300,
+      "entry": "disk-history.sh",
+      "actions": {},
+      "parameters": [],
+      "files": {
+        "disk-history.sh": "#!/bin/bash\n# Keep the latest five samples next to this script. Use a private writable folder.\nset -eo pipefail\numask 077\nlog=\"$(dirname \"$0\")/disk-history.tsv\"\ntmp=$(mktemp \"$log.XXXXXX\")\ntrap 'rm -f \"$tmp\"' EXIT\nfree=$(df -g / | awk 'NR == 2 { print $4 }')\n[[ $free =~ ^[0-9]+$ ]]\nprintf '%s\\t%s\\n' \"$(date -u +%FT%TZ)\" \"$free\" > \"$tmp\"\nif [[ -f \"$log\" ]]; then head -n 4 \"$log\" >> \"$tmp\"; fi\nmv \"$tmp\" \"$log\"\n\nprintf '{\"text\":\"%s GiB\",\"menu\":{\"text\":\"Free disk space\",\"items\":[' \"$free\"\nseparator=''\nwhile read -r stamp gib; do\n    [[ $stamp =~ ^[0-9T:Z-]+$ && $gib =~ ^[0-9]+$ ]] || continue\n    printf '%s{\"title\":\"%s GiB free\",\"icon\":\"hard-drive\",\"timestamp\":\"%s\"}' \"$separator\" \"$gib\" \"$stamp\"\n    separator=','\ndone < \"$log\"\nprintf ']}}\\n'\n"
+      }
+    },
+    {
+      "id": "ip",
+      "name": "Local IP",
+      "description": "Show the active IPv4 address and copy it to the clipboard on request.",
+      "version": "1.0.0",
+      "interval": 60,
+      "entry": "local-ip.sh",
+      "actions": {
+        "copy": "copy-ip.sh"
+      },
+      "parameters": [],
+      "files": {
+        "local-ip.sh": "#!/bin/bash\n# Set to a hardware interface such as en0 to show that interface on a VPN.\ninterface_override=''\ninterface=$interface_override\nif [[ -z $interface ]]; then\n    interface=$(/sbin/route -n get -inet default 2>/dev/null | /usr/bin/awk '/interface:/ {print $2; exit}')\nfi\nip=''\nif [[ $interface =~ ^en[0-9]+$ ]]; then\n    ip=$(/usr/sbin/ipconfig getifaddr \"$interface\" 2>/dev/null)\nfi\nif [[ ! $ip =~ ^([0-9]{1,3}\\.){3}[0-9]{1,3}$ ]]; then\n    if [[ ${1:-} == copy ]]; then echo \"No LAN IPv4 address to copy\" >&2; exit 1; fi\n    printf '%s\\n' '{\"icon\":\"network\",\"text\":\"No LAN IP\",\"menu\":{\"text\":\"No IPv4 address on the selected Ethernet or Wi-Fi interface.\"}}'\n    exit 0\nfi\nif [[ ${1:-} == copy ]]; then\n    printf '%s' \"$ip\" | /usr/bin/pbcopy || exit 1\n    printf 'status: Copied %s\\n' \"$ip\"\nelse\n    printf '{\"icon\":\"network\",\"text\":\"LAN IP\",\"menu\":{\"actions\":[{\"id\":\"copy\",\"title\":\"Copy IPv4 address\"}],\"items\":[{\"title\":\"%s\",\"detail\":\"Local IPv4 on %s\",\"icon\":\"network\"}]}}\\n' \"$ip\" \"$interface\"\nfi\n",
+        "copy-ip.sh": "#!/bin/bash\n# Keep this file and local-ip.sh together.\nexec /bin/bash -- \"$(/usr/bin/dirname \"$0\")/local-ip.sh\" copy\n"
+      }
+    },
+    {
+      "id": "preview",
+      "name": "Web preview",
+      "description": "Check HTTP status and open your preview in a browser. Requires Perl.",
+      "version": "1.0.0",
+      "interval": 60,
+      "entry": "server.sh",
+      "actions": {
+        "preview": "open-preview.sh"
+      },
+      "parameters": [
+        {
+          "key": "HT_URL",
+          "label": "Preview URL",
+          "value": "http://127.0.0.1:5173/"
+        }
+      ],
+      "files": {
+        "server.sh": "#!/bin/bash\nset -eu\nurl=\"$HT_URL\"\n[[ $url == http://* || $url == https://* ]] || { echo \"Enter an HTTP or HTTPS URL\" >&2; exit 1; }\n\nif [[ ${1:-} == open-preview ]]; then\n    /usr/bin/open \"$url\"\n    echo \"status: Opened preview URL\"\n    exit 0\nfi\n\nif code=$(/usr/bin/curl --noproxy '*' --silent --output /dev/null \\\n        --max-time 2 --write-out '%{http_code}' \"$url\"); then\n    label=\"HTTP $code\"\n    detail=\"The server returned a response.\"\nelse\n    label=\"No reply\"\n    detail=\"Could not finish the request within two seconds. Check the port and server.\"\nfi\n/usr/bin/perl -MJSON::PP -e '\n    my ($label, $url, $detail) = @ARGV;\n    print encode_json({\n        icon => \"monitor\", text => $label,\n        menu => {text => $detail, items => [{title => $url, detail => $label}],\n                 actions => [{id => \"preview\", title => \"Open local preview\"}]}\n    });\n' -- \"$label\" \"$url\" \"$detail\"\n",
+        "open-preview.sh": "#!/bin/bash\nset -eu\nfolder=$(cd \"$(dirname \"$0\")\" && pwd)\nexec /bin/bash \"$folder/server.sh\" open-preview\n"
+      }
+    },
+    {
+      "id": "vpn",
+      "name": "VPN status",
+      "description": "Check a macOS VPN service. Find its UUID with scutil --nc list.",
+      "version": "1.0.0",
+      "interval": 60,
+      "entry": "vpn-state.sh",
+      "actions": {},
+      "parameters": [
+        {
+          "key": "HT_SERVICE",
+          "label": "Service UUID",
+          "value": ""
+        }
+      ],
+      "files": {
+        "vpn-state.sh": "#!/bin/bash\n# Paste this service's UUID from scutil --nc list between the quotes.\nservice=\"$HT_SERVICE\"\nvalue=$(LC_ALL=C /usr/sbin/scutil --nc status \"$service\" 2>/dev/null | /usr/bin/awk 'NR == 1 {print}')\ncase \"$value\" in\n    Connected) label='VPN on'; detail='The selected profile is connected.' ;;\n    Disconnected) label='VPN off'; detail='The selected profile is disconnected.' ;;\n    Connecting) label='Joining'; detail='macOS is establishing the connection.' ;;\n    Disconnecting) label='Leaving'; detail='macOS is closing the connection.' ;;\n    *) label='VPN ?'; value='Unavailable'; detail='Check the service ID against scutil --nc list.' ;;\nesac\nprintf '{\"icon\":\"shield\",\"text\":\"%s\",\"menu\":{\"text\":\"Selected VPN profile\",\"items\":[{\"title\":\"%s\",\"detail\":\"%s\",\"icon\":\"shield\"}]}}\\n' \"$label\" \"$value\" \"$detail\"\n"
+      }
+    }
+  ]
+}

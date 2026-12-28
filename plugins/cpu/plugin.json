@@ -1,0 +1,12 @@
+{
+  "id": "cpu",
+  "name": "CPU activity",
+  "description": "List busy processes and open Activity Monitor. Requires Perl.",
+  "version": "1.0.0",
+  "interval": 30,
+  "entry": "top-processes.sh",
+  "actions": {
+    "activity": "open-activity.sh"
+  },
+  "parameters": []
+}

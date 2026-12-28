@@ -1,0 +1,16 @@
+{
+  "id": "vpn",
+  "name": "VPN status",
+  "description": "Check a macOS VPN service. Find its UUID with scutil --nc list.",
+  "version": "1.0.0",
+  "interval": 60,
+  "entry": "vpn-state.sh",
+  "actions": {},
+  "parameters": [
+    {
+      "key": "HT_SERVICE",
+      "label": "Service UUID",
+      "value": ""
+    }
+  ]
+}
